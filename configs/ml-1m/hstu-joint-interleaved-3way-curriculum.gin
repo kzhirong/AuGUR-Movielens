@@ -1,0 +1,57 @@
+# Joint interleaved with curriculum:
+#   epochs 0-29  (30 epochs): pure retrieval (effective ranking weight = 0)
+#   epochs 30-49 (20 epochs): linearly ramp ranking weight from 0 to 1.0
+#   epochs 50-100 (51 epochs): full 1:1 joint training
+#
+# Diagnostic: if encoder pretrains for retrieval first, then ranking is added,
+# the joint training may settle in a different local minimum than starting fresh.
+# Hypothesis: NDCG stays high (encoder is retrieval-pretrained) AND AUC reaches
+# ~0.80 (head trains for 71 epochs after warmup). If both bars cleared,
+# curriculum gives single-point bidirectional benefit.
+
+train_fn.dataset_name = "ml-1m"
+train_fn.max_sequence_length = 200
+train_fn.local_batch_size = 128
+
+train_fn.main_module = "HSTU"
+train_fn.dropout_rate = 0.1
+train_fn.user_embedding_norm = "l2_norm"
+train_fn.num_epochs = 101
+train_fn.item_embedding_dim = 64
+
+hstu_encoder.num_blocks = 2
+hstu_encoder.num_heads = 1
+hstu_encoder.dqk = 50
+hstu_encoder.dv = 50
+hstu_encoder.linear_dropout_rate = 0.1
+
+train_fn.learning_rate = 1e-3
+train_fn.weight_decay = 0
+train_fn.num_warmup_steps = 0
+
+train_fn.interaction_module_type = "DotProduct"
+train_fn.top_k_method = "MIPSBruteForceTopK"
+
+train_fn.loss_module = "SampledSoftmaxLoss"
+train_fn.num_negatives = 128
+train_fn.sampling_strategy = "local"
+train_fn.temperature = 0.05
+train_fn.item_l2_norm = True
+train_fn.l2_norm_eps = 1e-6
+
+train_fn.enable_tf32 = True
+
+# Joint interleaved + curriculum schedule
+train_fn.enable_ranking = True
+train_fn.interleaved_clicks = True
+train_fn.retrieval_loss_weight = 1.0
+train_fn.ranking_loss_weight = 1.0          # target weight after ramp completes
+train_fn.ranking_warmup_epochs = 30         # epochs of pure-retrieval pretraining
+train_fn.ranking_ramp_epochs = 20           # linear ramp from 0 to 1.0
+train_fn.ranking_head_hidden_dim = 128
+train_fn.loss_reduction = "sum"
+train_fn.click_threshold = 3
+train_fn.three_way_split = True
+
+create_data_loader.prefetch_factor = 128
+create_data_loader.num_workers = 8
